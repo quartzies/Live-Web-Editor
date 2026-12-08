@@ -1,0 +1,26 @@
+{
+  "applicationId": "js.neutralino.sample",
+  "version": "1.0.0",
+  "defaultMode": "window",
+  "documentRoot": "/resources/",
+  "url": "/",
+  "enableServer": true,
+  "enableNativeAPI": true,
+  "nativeAllowList": [
+    "app.*",
+    "events.*",
+    "filesystem.*",
+    "os.*",
+    "server.*",
+    "window.*"
+  ],
+  "modes": {
+    "window": {
+      "title": "Live Web Editor",
+      "width": 1280,
+      "height": 720,
+      "emitDropEvents": true, 
+      "icon": "/resources/icon.ico"
+    }
+  }
+}

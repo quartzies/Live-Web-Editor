@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Live Web Editor</title>
+<link rel="stylesheet" href="prism.css">
+<style>
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { display: flex; flex-direction: column; }
+#bar { display: flex; justify-content: space-between; align-items: center; padding: 4px; }
+#buttons { display: flex; align-items: center; gap: 4px; }
+#buttons button { height: 21px; }
+#save img { width: 16px; height: 16px; display: block; }
+#main { flex: 1; display: flex; min-height: 0; }
+#left, #right { flex: 1 1 0; min-width: 0; overflow: hidden; }
+#left { position: relative; }
+#divider { width: 8px; cursor: col-resize; background: #ddd; }
+#result { display: block; width: 100%; height: 100%; border: none; }
+textarea, pre, code { font: 14px/1.5 Consolas, Monaco, 'Courier New', monospace !important; tab-size: 2 !important; }
+textarea, pre {
+  position: absolute !important; top: 0 !important; left: 0 !important;
+  width: 100% !important; height: 100% !important; margin: 0 !important;
+  padding: 12px !important; box-sizing: border-box !important; border: none !important;
+  white-space: pre !important; overflow: auto !important;
+}
+textarea { color: transparent !important; background: transparent !important; caret-color: black !important; resize: none !important; outline: none !important; z-index: 2 !important; }
+pre { z-index: 1 !important; pointer-events: none !important; }
+code { padding: 0 !important; background: transparent !important; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <div id="buttons">
+    <button id="open">Open HTML File</button>
+    <button id="save"><img src="save.svg"></button>
+    <button id="run">Run &gt;</button>
+  </div>
+  <span id="size"></span>
+</div>
+<div id="main">
+  <div id="left">
+    <textarea id="input" spellcheck="false"><!DOCTYPE html>
+<html>
+
+<body>
+The content of the body element is displayed in your browser.
+</body>
+
+</html></textarea>
+    <pre><code id="output" class="language-html"></code></pre>
+  </div>
+  <div id="divider"></div>
+  <div id="right"><iframe id="result"></iframe></div>
+</div>
+<script src="prism.js"></script>
+<script src="neutralino.js"></script>
+<script>
+Neutralino.init();
+Neutralino.events.on('windowClose', () => Neutralino.app.exit());
+
+const $ = id => document.getElementById(id);
+const input = $('input'), output = $('output'), result = $('result'), left = $('left'), divider = $('divider'), main = $('main');
+let path, mounted;
+
+const update = () => {
+  output.textContent = input.value + '\n';
+  Prism.highlightElement(output);
+};
+
+const run = () => {
+  let html = input.value;
+  if (mounted) {
+    const base = '<base href="/local/">';
+    const r = [/<head(\s[^>]*)?>/i, /<html(\s[^>]*)?>/i, /<!doctype[^>]*>/i].find(r => r.test(html));
+    html = r ? html.replace(r, m => m + base) : base + html;
+  }
+  result.srcdoc = html;
+};
+
+const setPath = async p => {
+  path = p;
+  const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
+  if (mounted) await Neutralino.server.unmount('/local');
+  await Neutralino.server.mount('/local', p.slice(0, i > 2 ? i : i + 1));
+  mounted = true;
+  Neutralino.window.setTitle('Live Web Editor - ' + p.slice(i + 1));
+};
+
+const save = async () => {
+  if (!path) {
+    const p = await Neutralino.os.showSaveDialog('Save HTML', { defaultPath: 'index.html' });
+    if (!p) return;
+    await setPath(p);
+  }
+  await Neutralino.filesystem.writeFile(path, input.value);
+};
+
+$('open').onclick = async () => {
+  const [p] = await Neutralino.os.showOpenDialog('Open HTML File', { filters: [{ name: 'HTML files', extensions: ['html', 'htm'] }] });
+  if (!p) return;
+  input.value = await Neutralino.filesystem.readFile(p);
+  update();
+  await setPath(p);
+  run();
+};
+
+$('save').onclick = save;
+$('run').onclick = run;
+
+input.oninput = update;
+input.onscroll = () => {
+  output.parentElement.scrollTop = input.scrollTop;
+  output.parentElement.scrollLeft = input.scrollLeft;
+};
+input.onkeydown = e => {
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    input.setRangeText('  ', input.selectionStart, input.selectionEnd, 'end');
+    update();
+  }
+};
+onkeydown = e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    save();
+  }
+};
+
+new ResizeObserver(() => $('size').textContent = 'Result Size: ' + result.clientWidth + ' x ' + result.clientHeight).observe(result);
+
+let dragging;
+divider.onmousedown = e => {
+  dragging = true;
+  result.style.pointerEvents = 'none';
+  e.preventDefault();
+};
+onmousemove = e => {
+  if (!dragging) return;
+  const r = main.getBoundingClientRect();
+  left.style.flex = '0 0 ' + Math.max(0, Math.min(e.clientX - r.left - 4, r.width - 8)) + 'px';
+};
+onmouseup = () => {
+  dragging = false;
+  result.style.pointerEvents = '';
+};
+
+update();
+run();
+</script>
+</body>
+</html>
